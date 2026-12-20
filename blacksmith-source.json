@@ -9,7 +9,7 @@
   "homepage": "https://github.com/frumplethrall/Blacksmith.display.patron",
   "version": "0.2.0.0",
   "abi_gen": 4,
-  "min_sdk_version": "0.4.0.0",
+  "min_sdk_version": "0.4.1.0",
   "provides": [
     "driver.display",
     "driver.dxgi",
