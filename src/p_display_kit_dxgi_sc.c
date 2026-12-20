@@ -188,3 +188,45 @@ int p_dxgi_sc_present(void *ctx, uint32_t sc_id, uint32_t sync_interval, uint32_
         k->deps.disp_svc->on_present(k->deps.disp_svc->ctx, BS_DISPLAY_SDL_REL_UNKNOWN);
     return BS_FORGE_OK;
 }
+
+int p_dxgi_sc_get_stats(void *ctx, uint32_t sc_id, p_dxgi_frame_stats_t *out) {
+    p_dxgi_kit_t *k = (p_dxgi_kit_t *)ctx;
+    if (!k || !out) return BS_FORGE_ERR_INVALID;
+    bs_lock_lock(&k->lock);
+    p_dxgi_sc_slot_t *s = dxgi_slot_locked(k, sc_id);
+    if (!s) { bs_lock_unlock(&k->lock); return BS_FORGE_ERR_NOENT; }
+    out->present_count = s->present_count; out->sync_refresh_count = s->present_count;
+    out->qpc_time = s->last_qpc_ns; out->width = s->width; out->height = s->height;
+    out->current_idx = s->cur_idx; out->color_space = s->color_space;
+    bs_lock_unlock(&k->lock);
+    return BS_FORGE_OK;
+}
+
+int p_dxgi_sc_check_cs(void *ctx, uint32_t sc_id, uint32_t cs, uint32_t *out_sup) {
+    (void)ctx; (void)sc_id;
+    if (!out_sup) return BS_FORGE_ERR_INVALID;
+    *out_sup = (cs == 0u || cs == 10u || cs == 12u) ? 1u : 0u;
+    return BS_FORGE_OK;
+}
+
+int p_dxgi_sc_set_cs(void *ctx, uint32_t sc_id, uint32_t cs) {
+    p_dxgi_kit_t *k = (p_dxgi_kit_t *)ctx;
+    uint32_t sup = 0u;
+    (void)p_dxgi_sc_check_cs(ctx, sc_id, cs, &sup);
+    if (!k || !sup) return BS_FORGE_ERR_INVALID;
+    bs_lock_lock(&k->lock);
+    p_dxgi_sc_slot_t *s = dxgi_slot_locked(k, sc_id);
+    if (!s) { bs_lock_unlock(&k->lock); return BS_FORGE_ERR_NOENT; }
+    s->color_space = cs;
+    bs_lock_unlock(&k->lock);
+    return BS_FORGE_OK;
+}
+
+void p_dxgi_sc_destroy_all(p_dxgi_kit_t *k) {
+    if (!k) return;
+    bs_lock_lock(&k->lock);
+    for (uint32_t i = 0u; i < P_DXGI_MAX_SWAPCHAINS; i++) {
+        if (k->scs[i].active) { dxgi_free_ring_locked(k, &k->scs[i]); k->scs[i].active = 0u; }
+    }
+    bs_lock_unlock(&k->lock);
+}
