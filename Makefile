@@ -113,6 +113,10 @@ audit: all
 	@test -f $(BUNDLE_BIN) || { echo "[FAIL] missing $(BUNDLE_BIN)"; exit 1; }
 	@test -f $(BUNDLE)/Contents/Info.plist || { echo "[FAIL] missing Info.plist"; exit 1; }
 	@test -f $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing manifest.conf"; exit 1; }
+	@test -f $(BUNDLE)/Contents/Resources/display.test || { echo "[FAIL] missing display.test"; exit 1; }
+	@grep -qE '^provides[[:space:]]*=.*driver\.display' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing driver.display"; exit 1; }
+	@grep -qE '^provides[[:space:]]*=.*driver\.dxgi' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing driver.dxgi"; exit 1; }
+	@grep -qE '^provides[[:space:]]*=.*guest\.rpc\.dxgi' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing guest.rpc.dxgi"; exit 1; }
 	@grep -qx 'version = $(PATRON_VERSION)' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] manifest version != $(PATRON_VERSION)"; exit 1; }
 	@grep -qx 'min_sdk_version = $(BS_SDK_VERSION)' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] manifest min_sdk_version != $(BS_SDK_VERSION)"; exit 1; }
 	@[ "$$(plutil -extract BSFullVersion raw $(BUNDLE)/Contents/Info.plist 2>/dev/null)" = "$(PATRON_VERSION)" ] || { echo "[FAIL] Info.plist BSFullVersion != $(PATRON_VERSION)"; exit 1; }
@@ -132,9 +136,33 @@ audit: all
 	@if nm -m $(OBJS) $(ENTRY_OBJ) | grep -E '__DATA,__(data|bss|common)' | grep -v '__DATA,__const' | grep -v 'non-external ltmp'; then \
 	  echo "[FAIL] Rule-6 mutable global detected!"; exit 1; \
 	fi
+	@if nm -u $(OBJS) | grep -E '[[:space:]]_(getenv|malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|pthread_mutex_|os_unfair_lock_)'; then \
+	  echo "[FAIL] forbidden raw libc/OS symbol in display.patron!"; exit 1; \
+	fi
+	@if grep -qE '^[[:space:]]*static[[:space:]]+inline\b' include/p_display_contract.h src/p_display_internal.h src/p_display_kit_dxgi_internal.h $(WINE_GEN_HOST_H) $(WINE_PE_DIR)/dxgi_pe_internal.h; then \
+	  echo "[FAIL] static inline forbidden in pure-C23 headers"; exit 1; \
+	fi
+	@if [ -n "$(WINE_PE_DLLS)" ]; then \
+	  grep -q '^wine_cap_dll = driver\.dxgi : dxgi\.dll' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing wine_cap_dll driver.dxgi"; exit 1; }; \
+	  ro="$$(dirname "$(BS_PE_EC_CC)")/llvm-readobj"; \
+	  for a in arm64ec x64 i386; do \
+	    dll="$(BUNDLE)/Contents/Resources/wine/$$a/dxgi.dll"; \
+	    test -s "$$dll" || { echo "[FAIL] missing bundled wine/$$a/dxgi.dll"; exit 1; }; \
+	    for sym in CreateDXGIFactory CreateDXGIFactory1 CreateDXGIFactory2 DXGIDeclareAdapterRemovalSupport DXGIGetDebugInterface1; do \
+	      "$$ro" --coff-exports "$$dll" | grep -qE "Name:[[:space:]]*$$sym$$" || { echo "[FAIL] $$a dxgi.dll missing $$sym"; exit 1; }; \
+	    done; \
+	    if "$$ro" --coff-exports "$$dll" | grep -qE 'Name:[[:space:]]*DxgiRpc'; then echo "[FAIL] $$a leaked DxgiRpc*"; exit 1; fi; \
+	    if "$$ro" --coff-imports "$$dll" | grep -iqE 'Name:[[:space:]]*(user32|vulkan-1)\.dll'; then echo "[FAIL] $$a forbidden user32/vulkan-1 import"; exit 1; fi; \
+	  done; \
+	  for nm_p in "$$(dirname "$(BS_PE_EC_CC)")/arm64ec-w64-mingw32-nm:$(WINE_EC_OBJS)" "$$(dirname "$(BS_PE_I386_CC)")/i686-w64-mingw32-nm:$(WINE_I386_OBJS)"; do \
+	    nmb="$${nm_p%%:*}"; objs="$${nm_p#*:}"; \
+	    bad=$$("$$nmb" -u $$objs | grep -E '(^|[[:space:]])_?(memcpy|memmove|memset|memcmp|malloc|calloc|realloc|free)$$' || true); \
+	    [ -z "$$bad" ] || { echo "[FAIL] forbidden PE CRT reloc: $$bad"; exit 1; }; \
+	  done; \
+	fi
 	@codesign --verify --deep --strict $(BUNDLE) || { echo "[FAIL] codesign verify failed"; exit 1; }
 	@python3 "$(BS_SDK_SOURCE_AUDIT)" --check-source blacksmith-source.json --patron-manifest "$(BUNDLE)/Contents/Resources/manifest.conf"
-	@echo "[PASS] $(PATRON_NAME).patron standalone SDK audit clean (MH_BUNDLE, 1 export, 0 frameworks, 0 globals, source manifest & codesign OK)"
+	@echo "[PASS] $(PATRON_NAME).patron standalone SDK audit clean (MH_BUNDLE + 3-arch dxgi.dll + display.test, 1 export, 0 frameworks, 0 globals, 0 raw libc/CRT relocs, codesign OK)"
 
 test: all
 	$(BS_CC) $(BS_HOST_CFLAGS) -Iinclude tests/test_p_display.c $(OBJS) $(BS_HOST_LDFLAGS) -o $(BUILD)/test_p_display
