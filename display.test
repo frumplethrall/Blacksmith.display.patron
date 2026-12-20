@@ -1,0 +1,9 @@
+# Blacksmith Patron Self-Test Profile — Display & DXGI Patron
+schema = 1
+name = Display & DXGI Patron
+kind = graphics
+capability = selftest.gfx.display
+requires =
+stage_ms = 2600
+show_huds = 1
+description = Verifies Temper DXGI adapter/output queries and renders a rotating RGB triangle through a live DXGI swapchain ring.
