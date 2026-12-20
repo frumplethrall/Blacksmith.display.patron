@@ -48,8 +48,8 @@ static int dxgi_alloc_ring_locked(p_dxgi_kit_t *k, p_dxgi_sc_slot_t *s, uint32_t
     }
     bs_core_texture_desc_t td;
     (void)bs_mem_zero(k->deps.mem, &td, sizeof(td));
-    td.width = w; td.height = h; td.depth = 1u; td.mip_levels = 1u; td.array_layers = 1u;
-    td.sample_count = 1u; td.pixel_format = dxgi_map_core_fmt(dxgi_fmt);
+    td.width = w; td.height = h; td.mip_levels = 1u; td.sample_count = 1u;
+    td.pixel_format = dxgi_map_core_fmt(dxgi_fmt);
     td.usage_flags = 1u | 2u | 4u | ((flags & P_DXGI_SC_FLAG_CPU_UPLOAD) ? 8u : 0u);
     bs_tex_id tmp[P_DXGI_MAX_BUFFERS];
     (void)bs_mem_zero(k->deps.mem, tmp, sizeof(tmp));
@@ -97,4 +97,94 @@ int p_dxgi_sc_create(void *ctx, const p_dxgi_swapchain_desc_t *desc, uint32_t *o
             k->deps.disp_svc->on_swapchain(k->deps.disp_svc->ctx, w, h);
     }
     return rc;
+}
+
+static p_dxgi_sc_slot_t *dxgi_slot_locked(p_dxgi_kit_t *k, uint32_t sc_id) {
+    if (!k || sc_id == 0u || sc_id > P_DXGI_MAX_SWAPCHAINS) return NULL;
+    p_dxgi_sc_slot_t *s = &k->scs[sc_id - 1u];
+    return s->active ? s : NULL;
+}
+
+int p_dxgi_sc_destroy(void *ctx, uint32_t sc_id) {
+    p_dxgi_kit_t *k = (p_dxgi_kit_t *)ctx;
+    if (!k) return BS_FORGE_ERR_INVALID;
+    bs_lock_lock(&k->lock);
+    p_dxgi_sc_slot_t *s = dxgi_slot_locked(k, sc_id);
+    if (!s) { bs_lock_unlock(&k->lock); return BS_FORGE_ERR_NOENT; }
+    dxgi_free_ring_locked(k, s);
+    (void)bs_mem_zero(k->deps.mem, s, sizeof(*s));
+    bs_lock_unlock(&k->lock);
+    return BS_FORGE_OK;
+}
+
+int p_dxgi_sc_resize(void *ctx, uint32_t sc_id, uint32_t w, uint32_t h, uint32_t cnt, uint32_t fmt) {
+    p_dxgi_kit_t *k = (p_dxgi_kit_t *)ctx;
+    if (!k) return BS_FORGE_ERR_INVALID;
+    if (k->deps.sync && k->deps.sync->vt && k->deps.sync->vt->wait_idle) {
+        (void)k->deps.sync->vt->wait_idle(k->deps.sync->sync, 2000u);
+    }
+    bs_lock_lock(&k->lock);
+    p_dxgi_sc_slot_t *s = dxgi_slot_locked(k, sc_id);
+    if (!s) { bs_lock_unlock(&k->lock); return BS_FORGE_ERR_NOENT; }
+    uint32_t nw = w ? w : s->width, nh = h ? h : s->height;
+    uint32_t nc = cnt ? cnt : s->buf_count, nf = fmt ? fmt : s->dxgi_fmt;
+    if (nc < 2u) nc = 2u;
+    if (nc > P_DXGI_MAX_BUFFERS) nc = P_DXGI_MAX_BUFFERS;
+    int rc = dxgi_alloc_ring_locked(k, s, nw, nh, nc, nf, s->flags);
+    bs_lock_unlock(&k->lock);
+    if (rc == BS_FORGE_OK) {
+        if (k->deps.disp && k->deps.disp->vt && k->deps.disp->vt->resize_layer)
+            k->deps.disp->vt->resize_layer(k->deps.disp->display, nw, nh);
+        if (k->deps.disp_svc && k->deps.disp_svc->on_swapchain)
+            k->deps.disp_svc->on_swapchain(k->deps.disp_svc->ctx, nw, nh);
+    }
+    return rc;
+}
+
+int p_dxgi_sc_get_buffer(void *ctx, uint32_t sc_id, uint32_t idx, p_dxgi_backbuffer_t *out_bb) {
+    p_dxgi_kit_t *k = (p_dxgi_kit_t *)ctx;
+    if (!k || !out_bb) return BS_FORGE_ERR_INVALID;
+    bs_lock_lock(&k->lock);
+    p_dxgi_sc_slot_t *s = dxgi_slot_locked(k, sc_id);
+    if (!s || idx >= s->buf_count) { bs_lock_unlock(&k->lock); return BS_FORGE_ERR_NOENT; }
+    out_bb->tex_id = s->bufs[idx]; out_bb->width = s->width; out_bb->height = s->height;
+    out_bb->dxgi_format = s->dxgi_fmt; out_bb->core_pixel_format = s->core_fmt;
+    bs_lock_unlock(&k->lock);
+    return BS_FORGE_OK;
+}
+
+int p_dxgi_sc_get_index(void *ctx, uint32_t sc_id, uint32_t *out_idx) {
+    p_dxgi_kit_t *k = (p_dxgi_kit_t *)ctx;
+    if (!k || !out_idx) return BS_FORGE_ERR_INVALID;
+    bs_lock_lock(&k->lock);
+    p_dxgi_sc_slot_t *s = dxgi_slot_locked(k, sc_id);
+    if (!s) { bs_lock_unlock(&k->lock); return BS_FORGE_ERR_NOENT; }
+    *out_idx = s->cur_idx;
+    bs_lock_unlock(&k->lock);
+    return BS_FORGE_OK;
+}
+
+int p_dxgi_sc_present(void *ctx, uint32_t sc_id, uint32_t sync_interval, uint32_t flags) {
+    (void)sync_interval;
+    p_dxgi_kit_t *k = (p_dxgi_kit_t *)ctx;
+    if (!k) return BS_FORGE_ERR_INVALID;
+    bs_tex_id tex = { 0ull }; uint64_t seq = 0ull;
+    int is_test = (flags & 1u) ? 1 : 0; /* DXGI_PRESENT_TEST */
+    bs_lock_lock(&k->lock);
+    p_dxgi_sc_slot_t *s = dxgi_slot_locked(k, sc_id);
+    if (!s) { bs_lock_unlock(&k->lock); return BS_FORGE_ERR_NOENT; }
+    tex = s->bufs[s->cur_idx];
+    if (!is_test) {
+        s->present_count++; s->last_qpc_ns = bs_forge_now_ns();
+        s->cur_idx = (s->cur_idx + 1u) % s->buf_count;
+        seq = ++k->frame_seq;
+    }
+    bs_lock_unlock(&k->lock);
+    if (!is_test && (flags & P_DXGI_PRESENT_NO_SCANOUT) == 0u &&
+        BS_TEX_ID_IS_VALID(tex) && k->deps.disp && k->deps.disp->vt && k->deps.disp->vt->present_copy) {
+        k->deps.disp->vt->present_copy(k->deps.disp->display, NULL, tex, seq);
+    }
+    if (!is_test && k->deps.disp_svc && k->deps.disp_svc->on_present)
+        k->deps.disp_svc->on_present(k->deps.disp_svc->ctx, BS_DISPLAY_SDL_REL_UNKNOWN);
+    return BS_FORGE_OK;
 }
