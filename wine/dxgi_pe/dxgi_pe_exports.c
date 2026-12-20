@@ -1,4 +1,5 @@
 /* display.patron/wine/dxgi_pe/dxgi_pe_exports.c — DXGI 1.6 DLL exports & COM helpers. */
+#define INITGUID
 #include "dxgi_pe_internal.h"
 
 const GUID kDxgiIID_IWineDXGISwapChainFactory = {
