@@ -38,7 +38,7 @@ WINE_I386_OBJS  := $(OBJ)/pe_i386_dxgi_rpc.o $(OBJ)/pe_i386_bridge.o $(patsubst 
 WINE_EC_DLL     := $(WINE_DIR)/arm64ec/dxgi.dll
 WINE_X64_DLL    := $(WINE_DIR)/x64/dxgi.dll
 WINE_I386_DLL   := $(WINE_DIR)/i386/dxgi.dll
-WINE_PE_DLLS    := $(if $(BS_PE_EC_CC),$(WINE_EC_DLL)) $(if $(BS_PE_X64_CC),$(WINE_X64_DLL)) $(if $(BS_PE_I386_CC),$(WINE_I386_DLL))
+WINE_PE_DLLS    := $(strip $(if $(BS_PE_EC_CC),$(WINE_EC_DLL)) $(if $(BS_PE_X64_CC),$(WINE_X64_DLL)) $(if $(BS_PE_I386_CC),$(WINE_I386_DLL)))
 
 C_SRCS     := src/p_display_core.c src/p_display_kit_dxgi.c src/p_display_kit_dxgi_sc.c src/p_display_kit_dxgi_rpc.c src/p_display_selftest.c
 OBJS       := $(patsubst src/%.c,$(OBJ)/%.o,$(C_SRCS)) $(OBJ)/dxgi_wine_host.o

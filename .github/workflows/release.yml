@@ -17,6 +17,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install llvm-mingw (ARM64EC/x64/i386 dxgi.dll bridges)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
+            https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-macos-universal.tar.xz
+          mkdir -p "$RUNNER_TEMP/llvm-mingw"
+          tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/llvm-mingw"
+
       - name: Fetch latest Blacksmith SDK
         run: |
           mkdir -p "$RUNNER_TEMP/sdk"
@@ -30,7 +37,7 @@ jobs:
 
       - name: Build, audit & package release
         run: |
-          make BLACKSMITH_SDK="$RUNNER_TEMP/sdk" RELEASE_DIR="$RUNNER_TEMP/out" audit release
+          make BLACKSMITH_SDK="$RUNNER_TEMP/sdk" LLVM_MINGW_BIN="$RUNNER_TEMP/llvm-mingw/bin" RELEASE_DIR="$RUNNER_TEMP/out" audit release
 
       - name: Publish GitHub Release
         env:
@@ -45,7 +52,7 @@ jobs:
           else
             gh release create "$TAG" --latest \
               --title "display.patron ${TAG}" \
-              --notes "Automated arm64 release build of display.patron ${VER} with SHA-256 verified blacksmith-source.json." \
+              --notes "Automated arm64 release build of display.patron ${VER} (with 3-arch ARM64EC/x64/i386 dxgi.dll) and SHA-256 verified blacksmith-source.json." \
               build/release/display.patron.zip \
               build/release/blacksmith-source.json
           fi
