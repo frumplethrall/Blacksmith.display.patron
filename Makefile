@@ -26,6 +26,20 @@ WINE_GEN_HOST_H := $(GEN)/dxgi_wine_host.h
 WINE_GEN_HOST_C := $(GEN)/dxgi_wine_host.c
 WINE_GEN_ALL    := $(WINE_GEN_PE_C) $(WINE_GEN_HOST_H) $(WINE_GEN_HOST_C)
 
+WINE_DIR        := $(BUILD)/wine
+WINE_PE_DIR     := wine/dxgi_pe
+WINE_PE_SRCS    := $(WINE_PE_DIR)/dxgi_pe_exports.c $(WINE_PE_DIR)/dxgi_pe_output.c \
+                   $(WINE_PE_DIR)/dxgi_pe_adapter.c $(WINE_PE_DIR)/dxgi_pe_swapchain.c \
+                   $(WINE_PE_DIR)/dxgi_pe_factory.c
+WINE_PE_DEF     := $(WINE_PE_DIR)/dxgi.def
+WINE_EC_OBJS    := $(OBJ)/pe_ec_dxgi_rpc.o $(OBJ)/pe_ec_bridge.o $(patsubst $(WINE_PE_DIR)/%.c,$(OBJ)/pe_ec_%.o,$(WINE_PE_SRCS))
+WINE_X64_OBJS   := $(OBJ)/pe_x64_dxgi_rpc.o $(OBJ)/pe_x64_bridge.o $(patsubst $(WINE_PE_DIR)/%.c,$(OBJ)/pe_x64_%.o,$(WINE_PE_SRCS))
+WINE_I386_OBJS  := $(OBJ)/pe_i386_dxgi_rpc.o $(OBJ)/pe_i386_bridge.o $(patsubst $(WINE_PE_DIR)/%.c,$(OBJ)/pe_i386_%.o,$(WINE_PE_SRCS))
+WINE_EC_DLL     := $(WINE_DIR)/arm64ec/dxgi.dll
+WINE_X64_DLL    := $(WINE_DIR)/x64/dxgi.dll
+WINE_I386_DLL   := $(WINE_DIR)/i386/dxgi.dll
+WINE_PE_DLLS    := $(if $(BS_PE_EC_CC),$(WINE_EC_DLL)) $(if $(BS_PE_X64_CC),$(WINE_X64_DLL)) $(if $(BS_PE_I386_CC),$(WINE_I386_DLL))
+
 C_SRCS     := src/p_display_core.c src/p_display_kit_dxgi.c src/p_display_kit_dxgi_sc.c src/p_display_kit_dxgi_rpc.c
 OBJS       := $(patsubst src/%.c,$(OBJ)/%.o,$(C_SRCS)) $(OBJ)/dxgi_wine_host.o
 ENTRY_OBJ  := $(OBJ)/p_entry_$(PATRON_NAME).o
@@ -47,17 +61,51 @@ $(OBJ)/%.o: src/%.c $(WINE_GEN_HOST_H) | $(OBJ)
 $(OBJ)/dxgi_wine_host.o: $(WINE_GEN_HOST_C) $(WINE_GEN_HOST_H) | $(OBJ)
 	$(BS_CC) $(BS_PATRON_CFLAGS) $(LOCAL_INC) -c $< -o $@
 
+$(GEN)/dxgi_wine_pe_int.c: $(WINE_GEN_PE_C) | $(GEN)
+	@sed 's/__declspec(dllexport)//g' $< > $@
+
+$(OBJ)/pe_ec_dxgi_rpc.o: $(GEN)/dxgi_wine_pe_int.c | $(OBJ)
+	"$(BS_PE_EC_CC)" $(BS_PE_CFLAGS) -c $< -o $@
+$(OBJ)/pe_ec_bridge.o: $(BS_SDK_WINE_BRIDGE_C_MK) | $(OBJ)
+	"$(BS_PE_EC_CC)" $(BS_PE_CFLAGS) -c "$<" -o $@
+$(OBJ)/pe_ec_%.o: $(WINE_PE_DIR)/%.c $(WINE_PE_DIR)/dxgi_pe_internal.h | $(OBJ)
+	"$(BS_PE_EC_CC)" $(BS_PE_CFLAGS) -I$(WINE_PE_DIR) -c $< -o $@
+$(WINE_EC_DLL): $(WINE_EC_OBJS) $(WINE_PE_DEF) | $(BUILD)
+	@mkdir -p $(dir $@)
+	"$(BS_PE_EC_CC)" $(BS_PE_EC_LDFLAGS) -Wl,--out-implib,$(WINE_DIR)/arm64ec/libdxgi.dll.a $(WINE_EC_OBJS) $(WINE_PE_DEF) -o $@
+
+$(OBJ)/pe_x64_dxgi_rpc.o: $(GEN)/dxgi_wine_pe_int.c | $(OBJ)
+	"$(BS_PE_X64_CC)" $(BS_PE_CFLAGS) -c $< -o $@
+$(OBJ)/pe_x64_bridge.o: $(BS_SDK_WINE_BRIDGE_C_MK) | $(OBJ)
+	"$(BS_PE_X64_CC)" $(BS_PE_CFLAGS) -c "$<" -o $@
+$(OBJ)/pe_x64_%.o: $(WINE_PE_DIR)/%.c $(WINE_PE_DIR)/dxgi_pe_internal.h | $(OBJ)
+	"$(BS_PE_X64_CC)" $(BS_PE_CFLAGS) -I$(WINE_PE_DIR) -c $< -o $@
+$(WINE_X64_DLL): $(WINE_X64_OBJS) $(WINE_PE_DEF) | $(BUILD)
+	@mkdir -p $(dir $@)
+	"$(BS_PE_X64_CC)" $(BS_PE_X64_LDFLAGS) -Wl,--out-implib,$(WINE_DIR)/x64/libdxgi.dll.a $(WINE_X64_OBJS) $(WINE_PE_DEF) -o $@
+
+$(OBJ)/pe_i386_dxgi_rpc.o: $(GEN)/dxgi_wine_pe_int.c | $(OBJ)
+	"$(BS_PE_I386_CC)" $(BS_PE_CFLAGS) -c $< -o $@
+$(OBJ)/pe_i386_bridge.o: $(BS_SDK_WINE_BRIDGE_C_MK) | $(OBJ)
+	"$(BS_PE_I386_CC)" $(BS_PE_CFLAGS) -c "$<" -o $@
+$(OBJ)/pe_i386_%.o: $(WINE_PE_DIR)/%.c $(WINE_PE_DIR)/dxgi_pe_internal.h | $(OBJ)
+	"$(BS_PE_I386_CC)" $(BS_PE_CFLAGS) -I$(WINE_PE_DIR) -c $< -o $@
+$(WINE_I386_DLL): $(WINE_I386_OBJS) $(WINE_PE_DEF) | $(BUILD)
+	@mkdir -p $(dir $@)
+	"$(BS_PE_I386_CC)" $(BS_PE_I386_LDFLAGS) -Wl,--out-implib,$(WINE_DIR)/i386/libdxgi.dll.a $(WINE_I386_OBJS) $(WINE_PE_DEF) -o $@
+
 $(ENTRY_OBJ): $(BS_SDK_ENTRY_C_MK) | $(OBJ)
 	$(BS_CC) $(BS_PATRON_CFLAGS) -DBS_PATRON_ENTRY_FN=p_$(PATRON_NAME)_get_contract_v1 \
 		-DBS_PATRON_META_STEM='"$(PATRON_NAME)"' -DBS_PATRON_META_TITLE='"$(PATRON_TITLE)"' \
 		-c "$<" -o $@
 
-$(BUNDLE_BIN): $(OBJS) $(ENTRY_OBJ) $(BS_SDK_HOST_LIB_MK) | $(BUILD)
+$(BUNDLE_BIN): $(OBJS) $(ENTRY_OBJ) $(BS_SDK_HOST_LIB_MK) $(WINE_PE_DLLS) wine/display_wine.conf | $(BUILD)
 	$(BS_CC) $(BS_PATRON_LDFLAGS) -o $(OBJ)/$(PATRON_NAME).bin $(OBJS) $(ENTRY_OBJ) "$(BS_SDK_HOST_LIB)"
 	"$(BS_SDK_PACK)" --name "$(PATRON_NAME)" --bin "$(OBJ)/$(PATRON_NAME).bin" --out "$(BUNDLE)" \
 		--title "$(PATRON_TITLE)" --version "$(PATRON_VERSION)" \
 		--min-sdk "$(BS_SDK_VERSION)" \
-		--provides "$(PATRON_PROVIDES)" --requires "$(PATRON_REQUIRES)"
+		--provides "$(PATRON_PROVIDES)" --requires "$(PATRON_REQUIRES)" \
+		$(if $(WINE_PE_DLLS),--wine-dir "$(WINE_DIR)" --wine-conf "wine/display_wine.conf")
 	@rm -f "$(OBJ)/$(PATRON_NAME).bin"
 
 audit: all
