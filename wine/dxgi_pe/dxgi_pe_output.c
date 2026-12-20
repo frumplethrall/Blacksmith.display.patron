@@ -93,3 +93,66 @@ static HRESULT STDMETHODCALLTYPE out_modes(IDXGIOutput6 *T, DXGI_FORMAT fmt, UIN
     }
     *n = cap; return hr;
 }
+static HRESULT STDMETHODCALLTYPE out_match1(IDXGIOutput6 *T, const DXGI_MODE_DESC1 *in, DXGI_MODE_DESC1 *out, IUnknown *dev) {
+    (void)dev; if (!in || !out) return E_INVALIDARG;
+    DXGI_MODE_DESC1 list[P_DXGI_MAX_MODES]; UINT n = P_DXGI_MAX_MODES;
+    (void)out_modes1(T, in->Format ? in->Format : DXGI_FORMAT_B8G8R8A8_UNORM, 0u, &n, list);
+    if (n == 0u) return DXGI_ERROR_NOT_FOUND;
+    uint32_t best = 0u; uint64_t best_d = ~0ull;
+    for (uint32_t i = 0u; i < n; i++) {
+        int64_t dw = (int64_t)list[i].Width - (int64_t)(in->Width ? in->Width : list[0].Width);
+        int64_t dh = (int64_t)list[i].Height - (int64_t)(in->Height ? in->Height : list[0].Height);
+        uint64_t d = (uint64_t)(dw * dw + dh * dh);
+        if (d < best_d) { best_d = d; best = i; }
+    }
+    bs_wine_patron_copy(out, &list[best], sizeof(*out));
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE out_match(IDXGIOutput6 *T, const DXGI_MODE_DESC *in, DXGI_MODE_DESC *out, IUnknown *dev) {
+    if (!in || !out) return E_INVALIDARG;
+    DXGI_MODE_DESC1 q, r; bs_wine_patron_zero(&q, sizeof(q));
+    q.Width = in->Width; q.Height = in->Height; q.RefreshRate = in->RefreshRate; q.Format = in->Format;
+    HRESULT hr = out_match1(T, &q, &r, dev);
+    if (SUCCEEDED(hr)) { bs_wine_patron_zero(out, sizeof(*out)); out->Width = r.Width; out->Height = r.Height; out->RefreshRate = r.RefreshRate; out->Format = r.Format; }
+    return hr;
+}
+static HRESULT STDMETHODCALLTYPE out_vblank(IDXGIOutput6 *T) { (void)T; return S_OK; }
+static HRESULT STDMETHODCALLTYPE out_own(IDXGIOutput6 *T, IUnknown *d, WINBOOL e) { (void)T; (void)d; (void)e; return S_OK; }
+static void    STDMETHODCALLTYPE out_rel_own(IDXGIOutput6 *T) { (void)T; }
+static HRESULT STDMETHODCALLTYPE out_gcap(IDXGIOutput6 *T, DXGI_GAMMA_CONTROL_CAPABILITIES *c) {
+    (void)T; if (!c) return E_INVALIDARG; bs_wine_patron_zero(c, sizeof(*c)); c->MaxConvertedValue = 1.0f; return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE out_setg(IDXGIOutput6 *T, const DXGI_GAMMA_CONTROL *g) { (void)T; (void)g; return S_OK; }
+static HRESULT STDMETHODCALLTYPE out_getg(IDXGIOutput6 *T, DXGI_GAMMA_CONTROL *g) { (void)T; if (!g) return E_INVALIDARG; bs_wine_patron_zero(g, sizeof(*g)); return S_OK; }
+static HRESULT STDMETHODCALLTYPE out_sets(IDXGIOutput6 *T, IDXGISurface *s) { (void)T; (void)s; return S_OK; }
+static HRESULT STDMETHODCALLTYPE out_gets(IDXGIOutput6 *T, IDXGISurface *s) { (void)T; (void)s; return E_NOTIMPL; }
+static HRESULT STDMETHODCALLTYPE out_stats(IDXGIOutput6 *T, DXGI_FRAME_STATISTICS *s) { (void)T; if (!s) return E_INVALIDARG; bs_wine_patron_zero(s, sizeof(*s)); return S_OK; }
+static HRESULT STDMETHODCALLTYPE out_gets1(IDXGIOutput6 *T, IDXGIResource *r) { (void)T; (void)r; return E_NOTIMPL; }
+static HRESULT STDMETHODCALLTYPE out_dup(IDXGIOutput6 *T, IUnknown *d, IDXGIOutputDuplication **o) { (void)T; (void)d; if (o) *o = NULL; return DXGI_ERROR_UNSUPPORTED; }
+static WINBOOL STDMETHODCALLTYPE out_ovl(IDXGIOutput6 *T) { (void)T; return FALSE; }
+static HRESULT STDMETHODCALLTYPE out_ovl_sup(IDXGIOutput6 *T, DXGI_FORMAT f, IUnknown *d, UINT *fl) { (void)T; (void)f; (void)d; if (fl) *fl = 0u; return S_OK; }
+static HRESULT STDMETHODCALLTYPE out_ovl_cs(IDXGIOutput6 *T, DXGI_FORMAT f, DXGI_COLOR_SPACE_TYPE c, IUnknown *d, UINT *fl) { (void)T; (void)f; (void)c; (void)d; if (fl) *fl = 0u; return S_OK; }
+static HRESULT STDMETHODCALLTYPE out_dup1(IDXGIOutput6 *T, IUnknown *d, UINT f, UINT n, const DXGI_FORMAT *fmts, IDXGIOutputDuplication **o) { (void)T; (void)d; (void)f; (void)n; (void)fmts; if (o) *o = NULL; return DXGI_ERROR_UNSUPPORTED; }
+static HRESULT STDMETHODCALLTYPE out_hwcomp(IDXGIOutput6 *T, UINT *fl) { (void)T; if (!fl) return E_INVALIDARG; *fl = DXGI_HARDWARE_COMPOSITION_SUPPORT_FLAG_FULLSCREEN | DXGI_HARDWARE_COMPOSITION_SUPPORT_FLAG_WINDOWED; return S_OK; }
+
+static const IDXGIOutput6Vtbl kOutput6Vtbl = {
+    out_qi, out_add, out_rel, out_setp, out_setpi, out_getp, out_parent,
+    out_desc, out_modes, out_match, out_vblank, out_own, out_rel_own,
+    out_gcap, out_setg, out_getg, out_sets, out_gets, out_stats,
+    out_modes1, out_match1, out_gets1, out_dup, out_ovl, out_ovl_sup,
+    out_ovl_cs, out_dup1, out_desc1, out_hwcomp,
+};
+
+HRESULT dxgi_pe_output_create(IDXGIAdapter *parent, uint32_t ad_idx, uint32_t out_idx, REFIID riid, void **ppv) {
+    if (!ppv) return E_POINTER; *ppv = NULL;
+    p_dxgi_output_desc_t hd; bs_wine_patron_zero(&hd, sizeof(hd));
+    if (DxgiRpcGetOutput(ad_idx, out_idx, &hd, (uint32_t)sizeof(hd)) != 0) return DXGI_ERROR_NOT_FOUND;
+    dxgi_pe_output_t *o = (dxgi_pe_output_t *)bs_wine_patron_calloc(1u, sizeof(*o));
+    if (!o) return E_OUTOFMEMORY;
+    o->iface.lpVtbl = (IDXGIOutput6Vtbl *)(uintptr_t)&kOutput6Vtbl; o->refcount = 1;
+    o->parent = parent; o->ad_idx = ad_idx; o->out_idx = out_idx;
+    if (parent) parent->lpVtbl->AddRef(parent);
+    HRESULT hr = o->iface.lpVtbl->QueryInterface(&o->iface, riid, ppv);
+    o->iface.lpVtbl->Release(&o->iface);
+    return hr;
+}
