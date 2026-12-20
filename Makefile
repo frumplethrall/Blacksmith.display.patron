@@ -40,7 +40,7 @@ WINE_X64_DLL    := $(WINE_DIR)/x64/dxgi.dll
 WINE_I386_DLL   := $(WINE_DIR)/i386/dxgi.dll
 WINE_PE_DLLS    := $(if $(BS_PE_EC_CC),$(WINE_EC_DLL)) $(if $(BS_PE_X64_CC),$(WINE_X64_DLL)) $(if $(BS_PE_I386_CC),$(WINE_I386_DLL))
 
-C_SRCS     := src/p_display_core.c src/p_display_kit_dxgi.c src/p_display_kit_dxgi_sc.c src/p_display_kit_dxgi_rpc.c
+C_SRCS     := src/p_display_core.c src/p_display_kit_dxgi.c src/p_display_kit_dxgi_sc.c src/p_display_kit_dxgi_rpc.c src/p_display_selftest.c
 OBJS       := $(patsubst src/%.c,$(OBJ)/%.o,$(C_SRCS)) $(OBJ)/dxgi_wine_host.o
 ENTRY_OBJ  := $(OBJ)/p_entry_$(PATRON_NAME).o
 LOCAL_INC  := -Iinclude -Isrc -I$(GEN)
@@ -99,12 +99,13 @@ $(ENTRY_OBJ): $(BS_SDK_ENTRY_C_MK) | $(OBJ)
 		-DBS_PATRON_META_STEM='"$(PATRON_NAME)"' -DBS_PATRON_META_TITLE='"$(PATRON_TITLE)"' \
 		-c "$<" -o $@
 
-$(BUNDLE_BIN): $(OBJS) $(ENTRY_OBJ) $(BS_SDK_HOST_LIB_MK) $(WINE_PE_DLLS) wine/display_wine.conf | $(BUILD)
+$(BUNDLE_BIN): $(OBJS) $(ENTRY_OBJ) $(BS_SDK_HOST_LIB_MK) $(WINE_PE_DLLS) wine/display_wine.conf display.test | $(BUILD)
 	$(BS_CC) $(BS_PATRON_LDFLAGS) -o $(OBJ)/$(PATRON_NAME).bin $(OBJS) $(ENTRY_OBJ) "$(BS_SDK_HOST_LIB)"
 	"$(BS_SDK_PACK)" --name "$(PATRON_NAME)" --bin "$(OBJ)/$(PATRON_NAME).bin" --out "$(BUNDLE)" \
 		--title "$(PATRON_TITLE)" --version "$(PATRON_VERSION)" \
 		--min-sdk "$(BS_SDK_VERSION)" \
 		--provides "$(PATRON_PROVIDES)" --requires "$(PATRON_REQUIRES)" \
+		--test display.test \
 		$(if $(WINE_PE_DLLS),--wine-dir "$(WINE_DIR)" --wine-conf "wine/display_wine.conf")
 	@rm -f "$(OBJ)/$(PATRON_NAME).bin"
 

@@ -735,6 +735,17 @@ static int dw_init(const bs_forge_services_v1_t *svc, void **out_ctx) {
             };
             (void)svc->register_capability(svc->host_ctx, svc->self_service_id, &dcap);
             (void)svc->register_capability(svc->host_ctx, svc->self_service_id, &rcap);
+            s->selftest = p_display_selftest_create(p_dxgi_kit_get_service_v1(s->dxgi_kit),
+                                                    s->res_svc, s->mem);
+            if (s->selftest) {
+                bs_cap_desc_v1_t scap = {
+                    (uint32_t)sizeof(bs_cap_desc_v1_t), BS_CAP_DOMAIN_FEATURE,
+                    "selftest.gfx.display", "display.selftest.0.2", BS_CAP_VERSION(0u, 2u, 0u),
+                    BS_CAP_PRIO_DROPIN, BS_SELFTEST_GFX_ABI_V1, 0u,
+                    (void *)p_display_selftest_get_service_v1(s->selftest)
+                };
+                (void)svc->register_capability(svc->host_ctx, svc->self_service_id, &scap);
+            }
         }
     }
 
@@ -745,6 +756,8 @@ static int dw_init(const bs_forge_services_v1_t *svc, void **out_ctx) {
 static void dw_shutdown(void *ctx) {
     dw_ctx_t *s = (dw_ctx_t *)ctx;
     if (!s) return;
+    p_display_selftest_destroy(s->selftest);
+    s->selftest = NULL;
     p_dxgi_kit_destroy(s->dxgi_kit);
     s->dxgi_kit = NULL;
     bs_mem_host_free(s->mem, s);
