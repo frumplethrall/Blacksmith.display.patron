@@ -98,3 +98,46 @@ static HANDLE  STDMETHODCALLTYPE sc_lobj(IDXGISwapChain4 *T) {
 }
 static HRESULT STDMETHODCALLTYPE sc_smat(IDXGISwapChain4 *T, const DXGI_MATRIX_3X2_F *m) { (void)T; (void)m; return S_OK; }
 static HRESULT STDMETHODCALLTYPE sc_gmat(IDXGISwapChain4 *T, DXGI_MATRIX_3X2_F *m) { (void)T; if (!m) return E_INVALIDARG; bs_wine_patron_zero(m, sizeof(*m)); m->_11 = 1.0f; m->_22 = 1.0f; return S_OK; }
+static UINT    STDMETHODCALLTYPE sc_idx(IDXGISwapChain4 *T) { uint32_t i = 0u; (void)DxgiRpcScGetIndex(((dxgi_pe_sc_t *)T)->sc_id, &i); return i; }
+static HRESULT STDMETHODCALLTYPE sc_chkcs(IDXGISwapChain4 *T, DXGI_COLOR_SPACE_TYPE c, UINT *sup) {
+    if (!sup) return E_INVALIDARG; uint32_t s = 0u; (void)DxgiRpcScCheckColorSpace(((dxgi_pe_sc_t *)T)->sc_id, (uint32_t)c, &s);
+    *sup = s ? DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT : 0u; return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE sc_setcs(IDXGISwapChain4 *T, DXGI_COLOR_SPACE_TYPE c) { return (DxgiRpcScSetColorSpace(((dxgi_pe_sc_t *)T)->sc_id, (uint32_t)c) == 0) ? S_OK : E_INVALIDARG; }
+static HRESULT STDMETHODCALLTYPE sc_res1(IDXGISwapChain4 *T, UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT fl, const UINT *m, IUnknown *const *q) { (void)m; (void)q; return sc_resize(T, n, w, h, f, fl); }
+static HRESULT STDMETHODCALLTYPE sc_hdr(IDXGISwapChain4 *T, DXGI_HDR_METADATA_TYPE t, UINT sz, void *m) { (void)T; (void)t; (void)sz; (void)m; return S_OK; }
+
+static const IDXGISwapChain4Vtbl kSwapChain4Vtbl = {
+    sc_qi, sc_add, sc_rel, sc_setp, sc_setpi, sc_getp, sc_parent, sc_dev, sc_present, sc_buf,
+    sc_set_fs, sc_get_fs, sc_desc, sc_resize, sc_res_tgt, sc_out, sc_stats, sc_last, sc_desc1,
+    sc_fs_desc, sc_hwnd, sc_cw, sc_pres1, sc_mono, sc_rest, sc_sbg, sc_gbg, sc_srot, sc_grot,
+    sc_ssrc, sc_gsrc, sc_slat, sc_glat, sc_lobj, sc_smat, sc_gmat, sc_idx, sc_chkcs, sc_setcs,
+    sc_res1, sc_hdr,
+};
+
+HRESULT dxgi_pe_swapchain_create(IDXGIFactory *factory, IUnknown *device, HWND hwnd,
+                                 const DXGI_SWAP_CHAIN_DESC1 *d1, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *fsd,
+                                 IDXGISwapChain1 **out_sc) {
+    if (!d1 || !out_sc) return E_INVALIDARG; *out_sc = NULL;
+    p_dxgi_swapchain_desc_t hd; bs_wine_patron_zero(&hd, sizeof(hd));
+    hd.width = d1->Width ? d1->Width : 1280u; hd.height = d1->Height ? d1->Height : 720u;
+    hd.buffer_count = d1->BufferCount ? d1->BufferCount : 2u;
+    hd.dxgi_format = d1->Format ? (uint32_t)d1->Format : (uint32_t)DXGI_FORMAT_B8G8R8A8_UNORM;
+    hd.swap_effect = (uint32_t)d1->SwapEffect; hd.sample_count = d1->SampleDesc.Count ? d1->SampleDesc.Count : 1u;
+    hd.hwnd = (uint32_t)(uintptr_t)hwnd;
+    uint32_t sc_id = 0u;
+    if (DxgiRpcScCreate(&hd, (uint32_t)sizeof(hd), &sc_id) != 0 || !sc_id) return E_FAIL;
+    dxgi_pe_sc_t *s = (dxgi_pe_sc_t *)bs_wine_patron_calloc(1u, sizeof(*s));
+    if (!s) { (void)DxgiRpcScDestroy(sc_id); return E_OUTOFMEMORY; }
+    s->iface.lpVtbl = (IDXGISwapChain4Vtbl *)(uintptr_t)&kSwapChain4Vtbl;
+    s->refcount = 1; s->sc_id = sc_id; s->factory = factory; s->device = device; s->hwnd = hwnd;
+    bs_wine_patron_copy(&s->d1, d1, sizeof(s->d1));
+    s->d1.Width = hd.width; s->d1.Height = hd.height; s->d1.BufferCount = hd.buffer_count; s->d1.Format = (DXGI_FORMAT)hd.dxgi_format;
+    if (fsd) bs_wine_patron_copy(&s->fsd, fsd, sizeof(s->fsd)); else s->fsd.Windowed = TRUE;
+    s->rot = DXGI_MODE_ROTATION_IDENTITY;
+    if (d1->Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) { s->max_lat = 1u; s->lat_sem = CreateSemaphoreA(NULL, 1, 16, NULL); }
+    else s->max_lat = 3u;
+    if (factory) factory->lpVtbl->AddRef(factory);
+    if (device)  device->lpVtbl->AddRef(device);
+    *out_sc = (IDXGISwapChain1 *)&s->iface; return S_OK;
+}
