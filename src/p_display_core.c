@@ -709,6 +709,12 @@ static int dw_init(const bs_forge_services_v1_t *svc, void **out_ctx) {
     s->pub_svc.on_present   = dw_svc_on_present;
     s->pub_svc.flush        = dw_svc_flush;
 
+    p_dxgi_kit_deps_t ddeps = {
+        s->res_svc, s->disp_svc, s->sync_svc, s->temper_svc,
+        s->win_svc, &s->pub_svc, s->nibbler, s->mem,
+    };
+    s->dxgi_kit = p_dxgi_kit_create(&ddeps);
+
     if (svc->size >= (uint32_t)sizeof(bs_forge_services_v1_t) && svc->register_capability) {
         bs_cap_desc_v1_t cap = {
             (uint32_t)sizeof(bs_cap_desc_v1_t), BS_CAP_DOMAIN_DRIVER,
@@ -716,6 +722,20 @@ static int dw_init(const bs_forge_services_v1_t *svc, void **out_ctx) {
             BS_CAP_PRIO_DROPIN, BS_FORGE_ABI_VERSION, 0u, &s->pub_svc
         };
         (void)svc->register_capability(svc->host_ctx, svc->self_service_id, &cap);
+        if (s->dxgi_kit) {
+            bs_cap_desc_v1_t dcap = {
+                (uint32_t)sizeof(bs_cap_desc_v1_t), BS_CAP_DOMAIN_DRIVER,
+                "driver.dxgi", "display.dxgi.0.2", BS_CAP_VERSION(0u, 2u, 0u),
+                BS_CAP_PRIO_DROPIN, P_DXGI_ABI_V1, 0u, (void *)p_dxgi_kit_get_service_v1(s->dxgi_kit)
+            };
+            bs_cap_desc_v1_t rcap = {
+                (uint32_t)sizeof(bs_cap_desc_v1_t), BS_CAP_DOMAIN_DRIVER,
+                "guest.rpc.dxgi", "display.dxgi.rpc.0.2", BS_CAP_VERSION(0u, 2u, 0u),
+                BS_CAP_PRIO_DROPIN, BS_GUEST_RPC_ABI_V1, 0u, (void *)p_dxgi_kit_get_rpc_v1(s->dxgi_kit)
+            };
+            (void)svc->register_capability(svc->host_ctx, svc->self_service_id, &dcap);
+            (void)svc->register_capability(svc->host_ctx, svc->self_service_id, &rcap);
+        }
     }
 
     *out_ctx = s;
@@ -725,6 +745,8 @@ static int dw_init(const bs_forge_services_v1_t *svc, void **out_ctx) {
 static void dw_shutdown(void *ctx) {
     dw_ctx_t *s = (dw_ctx_t *)ctx;
     if (!s) return;
+    p_dxgi_kit_destroy(s->dxgi_kit);
+    s->dxgi_kit = NULL;
     bs_mem_host_free(s->mem, s);
 }
 
@@ -759,8 +781,10 @@ static int dw_on_event(void *ctx, uint32_t event_kind, const void *body, uint32_
 
 static void *dw_query_service(void *ctx, const char *service_name) {
     dw_ctx_t *s = (dw_ctx_t *)ctx;
-    if (s && service_name && strcmp(service_name, P_DISPLAY_SERVICE_NAME) == 0) {
-        return &s->pub_svc;
+    if (!s || !service_name) return NULL;
+    if (strcmp(service_name, P_DISPLAY_SERVICE_NAME) == 0) return &s->pub_svc;
+    if (strcmp(service_name, P_DXGI_SERVICE_NAME) == 0 && s->dxgi_kit) {
+        return (void *)p_dxgi_kit_get_service_v1(s->dxgi_kit);
     }
     return NULL;
 }

@@ -10,30 +10,42 @@ _BS_SP              := $(subst ,, )
 include $(subst $(_BS_SP),\$(_BS_SP),$(BLACKSMITH_SDK))/share/blacksmith-sdk.mk
 
 PATRON_NAME     := display
-PATRON_TITLE    := Blacksmith Display & Input Patron
-PATRON_VERSION  := 0.1.0.1
-PATRON_PROVIDES := driver.display
+PATRON_TITLE    := Blacksmith Display & DXGI Patron
+PATRON_VERSION  := 0.2.0.0
+PATRON_PROVIDES := driver.display, driver.dxgi, guest.rpc.dxgi
 PATRON_REQUIRES := 
 
 BUILD      := build
 OBJ        := $(BUILD)/obj
+GEN        := $(BUILD)/gen
 BUNDLE     := $(BUILD)/$(PATRON_NAME).patron
 BUNDLE_BIN := $(BUNDLE)/Contents/MacOS/$(PATRON_NAME)
 
-C_SRCS     := src/p_display_core.c
-OBJS       := $(patsubst src/%.c,$(OBJ)/%.o,$(C_SRCS))
+WINE_GEN_PE_C   := $(GEN)/dxgi_wine_pe.c
+WINE_GEN_HOST_H := $(GEN)/dxgi_wine_host.h
+WINE_GEN_HOST_C := $(GEN)/dxgi_wine_host.c
+WINE_GEN_ALL    := $(WINE_GEN_PE_C) $(WINE_GEN_HOST_H) $(WINE_GEN_HOST_C)
+
+C_SRCS     := src/p_display_core.c src/p_display_kit_dxgi.c src/p_display_kit_dxgi_sc.c src/p_display_kit_dxgi_rpc.c
+OBJS       := $(patsubst src/%.c,$(OBJ)/%.o,$(C_SRCS)) $(OBJ)/dxgi_wine_host.o
 ENTRY_OBJ  := $(OBJ)/p_entry_$(PATRON_NAME).o
-LOCAL_INC  := -Iinclude -Isrc
+LOCAL_INC  := -Iinclude -Isrc -I$(GEN)
 
 .PHONY: all audit test install release clean
 
 all: $(BUNDLE_BIN)
 
-$(OBJ) $(BUILD):
+$(OBJ) $(GEN) $(BUILD):
 	@mkdir -p $@
 
-$(OBJ)/%.o: src/%.c | $(OBJ)
+$(WINE_GEN_ALL): wine_bridge.conf | $(GEN)
+	"$(BS_SDK_WINEGEN)" wine_bridge.conf --out-dir $(GEN)
+
+$(OBJ)/%.o: src/%.c $(WINE_GEN_HOST_H) | $(OBJ)
 	$(BS_CC) $(BS_PATRON_CFLAGS) $(LOCAL_INC) -MMD -MP -c $< -o $@
+
+$(OBJ)/dxgi_wine_host.o: $(WINE_GEN_HOST_C) $(WINE_GEN_HOST_H) | $(OBJ)
+	$(BS_CC) $(BS_PATRON_CFLAGS) $(LOCAL_INC) -c $< -o $@
 
 $(ENTRY_OBJ): $(BS_SDK_ENTRY_C_MK) | $(OBJ)
 	$(BS_CC) $(BS_PATRON_CFLAGS) -DBS_PATRON_ENTRY_FN=p_$(PATRON_NAME)_get_contract_v1 \

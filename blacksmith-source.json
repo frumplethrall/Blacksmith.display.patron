@@ -2,16 +2,18 @@
   "schema": "blacksmith.source.v1",
   "kind": "patron",
   "id": "display",
-  "name": "Blacksmith Display & Input Patron",
-  "description": "Bridges macOS native displays, monitor geometry, raw mouse capture, keyboard events, and gamepads into Windows guests.",
+  "name": "Blacksmith Display & DXGI Patron",
+  "description": "Bridges macOS native displays, monitor geometry, raw mouse capture, keyboard events, gamepads, and renderer-agnostic DXGI into Windows guests.",
   "owner": "frumplethrall",
   "repo": "frumplethrall/Blacksmith.display.patron",
   "homepage": "https://github.com/frumplethrall/Blacksmith.display.patron",
-  "version": "0.1.0.1",
+  "version": "0.2.0.0",
   "abi_gen": 4,
   "min_sdk_version": "0.4.0.0",
   "provides": [
-    "driver.display"
+    "driver.display",
+    "driver.dxgi",
+    "guest.rpc.dxgi"
   ],
   "requires": [],
   "assets": [
