@@ -5,7 +5,8 @@ typedef struct dxgi_pe_adapter {
     uint32_t idx; uint64_t vmem_res_local, vmem_res_nonlocal; dxgi_pe_priv_store_t priv;
 } dxgi_pe_adapter_t;
 static HRESULT STDMETHODCALLTYPE ad_qi(IDXGIAdapter4 *T, REFIID r, void **p) {
-    if (!p) return E_POINTER; *p = NULL;
+    if (!p) { return E_POINTER; }
+    *p = NULL;
     if (dxgi_pe_guid_eq(r, &IID_IUnknown) || dxgi_pe_guid_eq(r, &IID_IDXGIObject) ||
         dxgi_pe_guid_eq(r, &IID_IDXGIAdapter) || dxgi_pe_guid_eq(r, &IID_IDXGIAdapter1) ||
         dxgi_pe_guid_eq(r, &IID_IDXGIAdapter2) || dxgi_pe_guid_eq(r, &IID_IDXGIAdapter3) ||
@@ -25,7 +26,9 @@ static HRESULT STDMETHODCALLTYPE ad_setp(IDXGIAdapter4 *T, REFGUID g, UINT s, co
 static HRESULT STDMETHODCALLTYPE ad_setpi(IDXGIAdapter4 *T, REFGUID g, const IUnknown *u) { return dxgi_pe_priv_set_iface(&((dxgi_pe_adapter_t *)T)->priv, g, u); }
 static HRESULT STDMETHODCALLTYPE ad_getp(IDXGIAdapter4 *T, REFGUID g, UINT *s, void *d) { return dxgi_pe_priv_get(&((dxgi_pe_adapter_t *)T)->priv, g, s, d); }
 static HRESULT STDMETHODCALLTYPE ad_parent(IDXGIAdapter4 *T, REFIID r, void **p) {
-    dxgi_pe_adapter_t *a = (dxgi_pe_adapter_t *)T; if (!p) return E_POINTER; *p = NULL;
+    dxgi_pe_adapter_t *a = (dxgi_pe_adapter_t *)T;
+    if (!p) { return E_POINTER; }
+    *p = NULL;
     return a->parent ? a->parent->lpVtbl->QueryInterface(a->parent, r, p) : E_NOINTERFACE;
 }
 static HRESULT STDMETHODCALLTYPE ad_enum_out(IDXGIAdapter4 *T, UINT oidx, IDXGIOutput **out) {
@@ -87,7 +90,8 @@ static const IDXGIAdapter4Vtbl kAdapter4Vtbl = {
     ad_desc1, ad_desc2, ad_reg_hcp, ad_unreg_hcp, ad_q_vmem, ad_set_res, ad_reg_vmem, ad_unreg_vmem, ad_desc3,
 };
 HRESULT dxgi_pe_adapter_create(IDXGIFactory *parent, uint32_t idx, REFIID riid, void **ppv) {
-    if (!ppv) return E_POINTER; *ppv = NULL;
+    if (!ppv) { return E_POINTER; }
+    *ppv = NULL;
     p_dxgi_adapter_desc_t hd; bs_wine_patron_zero(&hd, sizeof(hd));
     if (DxgiRpcGetAdapter(idx, &hd, (uint32_t)sizeof(hd)) != 0) return DXGI_ERROR_NOT_FOUND;
     dxgi_pe_adapter_t *a = (dxgi_pe_adapter_t *)bs_wine_patron_calloc(1u, sizeof(*a));

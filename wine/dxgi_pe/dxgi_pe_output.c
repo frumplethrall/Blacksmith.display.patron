@@ -33,7 +33,8 @@ static HRESULT STDMETHODCALLTYPE out_setpi(IDXGIOutput6 *T, REFGUID g, const IUn
 static HRESULT STDMETHODCALLTYPE out_getp(IDXGIOutput6 *T, REFGUID g, UINT *s, void *d) { return dxgi_pe_priv_get(&((dxgi_pe_output_t *)T)->priv, g, s, d); }
 static HRESULT STDMETHODCALLTYPE out_parent(IDXGIOutput6 *T, REFIID r, void **p) {
     dxgi_pe_output_t *o = (dxgi_pe_output_t *)T;
-    if (!p) return E_POINTER; *p = NULL;
+    if (!p) { return E_POINTER; }
+    *p = NULL;
     return o->parent ? o->parent->lpVtbl->QueryInterface(o->parent, r, p) : E_NOINTERFACE;
 }
 static HRESULT STDMETHODCALLTYPE out_desc1(IDXGIOutput6 *T, DXGI_OUTPUT_DESC1 *d) {
@@ -144,7 +145,8 @@ static const IDXGIOutput6Vtbl kOutput6Vtbl = {
 };
 
 HRESULT dxgi_pe_output_create(IDXGIAdapter *parent, uint32_t ad_idx, uint32_t out_idx, REFIID riid, void **ppv) {
-    if (!ppv) return E_POINTER; *ppv = NULL;
+    if (!ppv) { return E_POINTER; }
+    *ppv = NULL;
     p_dxgi_output_desc_t hd; bs_wine_patron_zero(&hd, sizeof(hd));
     if (DxgiRpcGetOutput(ad_idx, out_idx, &hd, (uint32_t)sizeof(hd)) != 0) return DXGI_ERROR_NOT_FOUND;
     dxgi_pe_output_t *o = (dxgi_pe_output_t *)bs_wine_patron_calloc(1u, sizeof(*o));

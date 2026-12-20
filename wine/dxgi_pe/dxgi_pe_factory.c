@@ -4,7 +4,8 @@ typedef struct dxgi_pe_factory {
     IDXGIFactory7 iface; LONG refcount; UINT flags; HWND assoc_hwnd; UINT assoc_flags; dxgi_pe_priv_store_t priv;
 } dxgi_pe_factory_t;
 static HRESULT STDMETHODCALLTYPE fac_qi(IDXGIFactory7 *T, REFIID r, void **p) {
-    if (!p) return E_POINTER; *p = NULL;
+    if (!p) { return E_POINTER; }
+    *p = NULL;
     if (dxgi_pe_guid_eq(r, &IID_IUnknown) || dxgi_pe_guid_eq(r, &IID_IDXGIObject) ||
         dxgi_pe_guid_eq(r, &IID_IDXGIFactory) || dxgi_pe_guid_eq(r, &IID_IDXGIFactory1) ||
         dxgi_pe_guid_eq(r, &IID_IDXGIFactory2) || dxgi_pe_guid_eq(r, &IID_IDXGIFactory3) ||
@@ -28,7 +29,8 @@ static HRESULT STDMETHODCALLTYPE fac_assoc(IDXGIFactory7 *T, HWND h, UINT fl) { 
 static HRESULT STDMETHODCALLTYPE fac_get_assoc(IDXGIFactory7 *T, HWND *h) { if (!h) return E_INVALIDARG; *h = ((dxgi_pe_factory_t *)T)->assoc_hwnd; return S_OK; }
 static HRESULT fac_make_sc(IDXGIFactory7 *T, IUnknown *dev, HWND hwnd, const DXGI_SWAP_CHAIN_DESC1 *d1,
                            const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *fsd, IDXGIOutput *out, IDXGISwapChain1 **pp) {
-    if (!dev || !d1 || !pp) return E_INVALIDARG; *pp = NULL;
+    if (!dev || !d1 || !pp) { return E_INVALIDARG; }
+    *pp = NULL;
     bs_wine_dxgi_sc_factory_t *wsf = NULL;
     if (SUCCEEDED(dev->lpVtbl->QueryInterface(dev, &kDxgiIID_IWineDXGISwapChainFactory, (void **)&wsf)) && wsf) {
         HRESULT hr = wsf->lpVtbl->create_swapchain(wsf, (IDXGIFactory *)T, hwnd, d1, fsd, out, pp);
@@ -38,7 +40,8 @@ static HRESULT fac_make_sc(IDXGIFactory7 *T, IUnknown *dev, HWND hwnd, const DXG
     return dxgi_pe_swapchain_create((IDXGIFactory *)T, dev, hwnd, d1, fsd, pp);
 }
 static HRESULT STDMETHODCALLTYPE fac_create_sc(IDXGIFactory7 *T, IUnknown *dev, DXGI_SWAP_CHAIN_DESC *d, IDXGISwapChain **pp) {
-    if (!dev || !d || !pp) return E_INVALIDARG; *pp = NULL;
+    if (!dev || !d || !pp) { return E_INVALIDARG; }
+    *pp = NULL;
     DXGI_SWAP_CHAIN_DESC1 d1; DXGI_SWAP_CHAIN_FULLSCREEN_DESC fsd;
     bs_wine_patron_zero(&d1, sizeof(d1)); bs_wine_patron_zero(&fsd, sizeof(fsd));
     d1.Width = d->BufferDesc.Width; d1.Height = d->BufferDesc.Height; d1.Format = d->BufferDesc.Format;
@@ -57,7 +60,9 @@ static WINBOOL STDMETHODCALLTYPE fac_stereo(IDXGIFactory7 *T) { (void)T; return 
 static HRESULT STDMETHODCALLTYPE fac_sc_hwnd(IDXGIFactory7 *T, IUnknown *d, HWND h, const DXGI_SWAP_CHAIN_DESC1 *d1, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *f, IDXGIOutput *o, IDXGISwapChain1 **pp) { return fac_make_sc(T, d, h, d1, f, o, pp); }
 static HRESULT STDMETHODCALLTYPE fac_sc_cw(IDXGIFactory7 *T, IUnknown *d, IUnknown *w, const DXGI_SWAP_CHAIN_DESC1 *d1, IDXGIOutput *o, IDXGISwapChain1 **pp) { (void)w; return fac_make_sc(T, d, NULL, d1, NULL, o, pp); }
 static HRESULT STDMETHODCALLTYPE fac_shared_luid(IDXGIFactory7 *T, HANDLE h, LUID *l) {
-    (void)T; (void)h; if (!l) return E_INVALIDARG; p_dxgi_adapter_desc_t hd; bs_wine_patron_zero(&hd, sizeof(hd));
+    (void)T; (void)h;
+    if (!l) { return E_INVALIDARG; }
+    p_dxgi_adapter_desc_t hd; bs_wine_patron_zero(&hd, sizeof(hd));
     if (DxgiRpcGetAdapter(0u, &hd, (uint32_t)sizeof(hd)) != 0) return E_FAIL;
     l->LowPart = hd.luid_low; l->HighPart = hd.luid_high; return S_OK;
 }
@@ -73,11 +78,13 @@ static HRESULT STDMETHODCALLTYPE fac_by_luid(IDXGIFactory7 *T, LUID l, REFIID r,
     p_dxgi_adapter_desc_t hd; bs_wine_patron_zero(&hd, sizeof(hd));
     if (DxgiRpcGetAdapter(0u, &hd, (uint32_t)sizeof(hd)) == 0 && hd.luid_low == l.LowPart && hd.luid_high == l.HighPart)
         return dxgi_pe_adapter_create((IDXGIFactory *)T, 0u, r, pp);
-    if (pp) *pp = NULL; return DXGI_ERROR_NOT_FOUND;
+    if (pp) { *pp = NULL; }
+    return DXGI_ERROR_NOT_FOUND;
 }
 static HRESULT STDMETHODCALLTYPE fac_warp(IDXGIFactory7 *T, REFIID r, void **pp) { return dxgi_pe_adapter_create((IDXGIFactory *)T, 0u, r, pp); }
 static HRESULT STDMETHODCALLTYPE fac_chk_feat(IDXGIFactory7 *T, DXGI_FEATURE feat, void *data, UINT sz) {
-    (void)T; if (!data || sz < sizeof(BOOL)) return E_INVALIDARG;
+    (void)T;
+    if (!data || sz < sizeof(BOOL)) { return E_INVALIDARG; }
     *(BOOL *)data = (feat == DXGI_FEATURE_PRESENT_ALLOW_TEARING) ? TRUE : FALSE; return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE fac_by_pref(IDXGIFactory7 *T, UINT i, DXGI_GPU_PREFERENCE pref, REFIID r, void **pp) { (void)pref; return dxgi_pe_adapter_create((IDXGIFactory *)T, i, r, pp); }
@@ -90,7 +97,8 @@ static const IDXGIFactory7Vtbl kFactory7Vtbl = {
     fac_by_luid, fac_warp, fac_chk_feat, fac_by_pref, fac_reg_chg, fac_unreg_chg,
 };
 HRESULT dxgi_pe_factory_create(UINT flags, REFIID riid, void **ppv) {
-    if (!ppv) return E_POINTER; *ppv = NULL;
+    if (!ppv) { return E_POINTER; }
+    *ppv = NULL;
     dxgi_pe_factory_t *f = (dxgi_pe_factory_t *)bs_wine_patron_calloc(1u, sizeof(*f));
     if (!f) return E_OUTOFMEMORY;
     f->iface.lpVtbl = (IDXGIFactory7Vtbl *)(uintptr_t)&kFactory7Vtbl; f->refcount = 1; f->flags = flags;
