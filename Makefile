@@ -164,9 +164,18 @@ audit: all
 	@python3 "$(BS_SDK_SOURCE_AUDIT)" --check-source blacksmith-source.json --patron-manifest "$(BUNDLE)/Contents/Resources/manifest.conf"
 	@echo "[PASS] $(PATRON_NAME).patron standalone SDK audit clean (MH_BUNDLE + 3-arch dxgi.dll + display.test, 1 export, 0 frameworks, 0 globals, 0 raw libc/CRT relocs, codesign OK)"
 
-test: all
+test: audit
 	$(BS_CC) $(BS_HOST_CFLAGS) -Iinclude tests/test_p_display.c $(OBJS) $(BS_HOST_LDFLAGS) -o $(BUILD)/test_p_display
+	$(BS_CC) $(BS_HOST_CFLAGS) -Iinclude tests/test_p_display_dxgi_gpu.c $(BS_HOST_LDFLAGS) -o $(BUILD)/test_p_display_dxgi_gpu
+	@if [ -n "$(WINE_PE_DLLS)" ]; then \
+	  mkdir -p $(BUILD)/tests && \
+	  "$(BS_PE_EC_CC)" -O2 -std=c23 -Wall -Wextra -Werror tests/win32/test_dxgi_pe_smoke.c $(WINE_DIR)/arm64ec/libdxgi.dll.a -ldxguid -o $(BUILD)/tests/test_dxgi_smoke_ec.exe && \
+	  "$(BS_PE_X64_CC)" -O2 -std=c23 -Wall -Wextra -Werror tests/win32/test_dxgi_pe_smoke.c $(WINE_DIR)/x64/libdxgi.dll.a -ldxguid -o $(BUILD)/tests/test_dxgi_smoke_x64.exe && \
+	  "$(BS_PE_I386_CC)" -O2 -std=c23 -Wall -Wextra -Werror tests/win32/test_dxgi_pe_smoke.c $(WINE_DIR)/i386/libdxgi.dll.a -ldxguid -o $(BUILD)/tests/test_dxgi_smoke_i386.exe && \
+	  echo "[PASS] 3-arch Win32 PE smoke exes linked cleanly against dxgi.dll import libs"; \
+	fi
 	MTL_DEBUG_LAYER=1 $(BUILD)/test_p_display
+	MTL_DEBUG_LAYER=1 BS_CORE_STRICT=1 $(BUILD)/test_p_display_dxgi_gpu
 
 install: all
 	@mkdir -p "$(DESTDIR)$(PATRONS_INSTALL_DIR)"
