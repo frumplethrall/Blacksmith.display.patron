@@ -6,13 +6,11 @@
  * Pure C11 — ZERO Metal, AppKit, Win32, Vulkan, or legacy ring headers. ZERO mutable globals.
  */
 #include "p_display_contract.h"
+#include "p_display_internal.h"
 #include "bs_forge_runtime_contract.h"
-#include "bs_bellows_mem_ops.h"
-#include "bs_nibbler.h"
 #include "bs_abi_window_types.h"
 
 #include "bs_bellows_lock.h"
-#include <stdlib.h>
 #include <string.h>
 
 /* ---- Win32 values the commands carry (winuser.h) ---- */
@@ -80,11 +78,18 @@ typedef struct dw_key_map {
 } dw_key_map_t;
 
 typedef struct dw_ctx {
-    bs_mem_t               *mem;
-    bs_nibbler_t           *nibbler;
-    bs_forge_services_v1_t  forge_svc;
-    p_display_service_v1_t pub_svc;
-    bs_lock_t               lock;
+    bs_mem_t                             *mem;
+    bs_nibbler_t                         *nibbler;
+    const bs_forge_resource_service_v1_t *res_svc;
+    const bs_forge_display_service_v1_t  *disp_svc;
+    const bs_forge_sync_service_v1_t     *sync_svc;
+    const bs_forge_temper_service_v1_t   *temper_svc;
+    const bs_forge_window_service_v1_t   *win_svc;
+    p_dxgi_kit_t                         *dxgi_kit;
+    p_display_selftest_t                 *selftest;
+    bs_forge_services_v1_t                forge_svc;
+    p_display_service_v1_t                pub_svc;
+    bs_lock_t                             lock;
 
     p_display_cmd_cb_t     cmd_cb;
     void                   *cmd_ctx;
@@ -156,7 +161,7 @@ static void dw_batch_deliver(const dw_cmd_batch_t *b) {
 static void dw_cmd(dw_cmd_batch_t *b, uint32_t op, uint32_t a, uint32_t b_val, uint32_t c, int32_t x, int32_t y) {
     if (!b || !b->cb) return;
     if (b->count >= DW_CMD_BATCH_CAP) {
-        bs_nibbler_fault(b->nibbler, "subsys.display", BS_NIB_LEVEL_WARN, "display_batch_overflow",
+        bs_nibbler_fault(b->nibbler, "patron.display", BS_NIB_LEVEL_WARN, "display_batch_overflow",
                          __func__, op, b->count, BS_NIB_FMT_U32, "op_arg", a);
         return;
     }
@@ -325,7 +330,7 @@ static void dw_send_button_locked(dw_ctx_t *s, dw_cmd_batch_t *b, uint32_t btn, 
     static constexpr uint32_t down_msg[3]  = { 0x0201u, 0x0204u, 0x0207u };
     static constexpr uint32_t up_msg[3]    = { 0x0202u, 0x0205u, 0x0208u };
     if (btn >= 3u) {
-        bs_nibbler_fault(s->nibbler, "subsys.display", BS_NIB_LEVEL_WARN, "display_dropped_btn",
+        bs_nibbler_fault(s->nibbler, "patron.display", BS_NIB_LEVEL_WARN, "display_dropped_btn",
                          __func__, btn, (uint32_t)is_down, BS_NIB_FMT_HEX, "raw_code", btn);
         return;
     }
@@ -398,7 +403,7 @@ static void dw_on_key_locked(dw_ctx_t *s, dw_cmd_batch_t *b, const bs_input_even
     uint64_t pn      = s->present_n;
     dw_key_map_t km  = dw_map_mac_keycode(kc);
     if (km.vk == 0u) {
-        bs_nibbler_fault(s->nibbler, "subsys.display", BS_NIB_LEVEL_INFO, "display_unmapped_key",
+        bs_nibbler_fault(s->nibbler, "patron.display", BS_NIB_LEVEL_INFO, "display_unmapped_key",
                          __func__, kc, (uint32_t)is_down, BS_NIB_FMT_HEX, "mac_keycode", kc);
         return;
     }
@@ -459,7 +464,7 @@ static void dw_on_button_locked(dw_ctx_t *s, dw_cmd_batch_t *b, const bs_input_e
         dw_flush_abs_mouse_locked(s, b);
     }
     if (btn >= 3u) {
-        bs_nibbler_fault(s->nibbler, "subsys.display", BS_NIB_LEVEL_WARN, "display_dropped_btn",
+        bs_nibbler_fault(s->nibbler, "patron.display", BS_NIB_LEVEL_WARN, "display_dropped_btn",
                          __func__, btn, (uint32_t)is_down, BS_NIB_FMT_HEX, "raw_code", ev->code);
         return;
     }
@@ -616,7 +621,7 @@ static void dw_svc_on_surface(void *ctx, uint32_t hwnd, uint32_t facts) {
     dw_ctx_t *s = (dw_ctx_t *)ctx;
     if (!s) return;
     if (hwnd == 0u) {
-        bs_nibbler_fault(s->nibbler, "subsys.display", BS_NIB_LEVEL_WARN, "display_bad_event",
+        bs_nibbler_fault(s->nibbler, "patron.display", BS_NIB_LEVEL_WARN, "display_bad_event",
                          __func__, 0u, facts, BS_NIB_FMT_U32, "reason", 1u);
         return;
     }
@@ -684,6 +689,11 @@ static int dw_init(const bs_forge_services_v1_t *svc, void **out_ctx) {
     if (!s) return BS_FORGE_ERR_NOMEM;
     s->mem          = mem;
     s->nibbler      = bs_forge_lookup_nibbler_v1(svc);
+    s->res_svc      = bs_forge_lookup_resource_v1(svc);
+    s->disp_svc     = bs_forge_lookup_display_v1(svc);
+    s->sync_svc     = bs_forge_lookup_sync_v1(svc);
+    s->temper_svc   = bs_forge_lookup_temper_v1(svc);
+    s->win_svc      = bs_forge_lookup_window_v1(svc);
     s->forge_svc    = *svc;
     s->sdl_relative = BS_DISPLAY_SDL_REL_UNKNOWN;
     s->use_warp_mm  = bs_forge_env_bool("SDL_MOUSE_RELATIVE_MODE_WARP", 0);
@@ -702,8 +712,8 @@ static int dw_init(const bs_forge_services_v1_t *svc, void **out_ctx) {
     if (svc->size >= (uint32_t)sizeof(bs_forge_services_v1_t) && svc->register_capability) {
         bs_cap_desc_v1_t cap = {
             (uint32_t)sizeof(bs_cap_desc_v1_t), BS_CAP_DOMAIN_DRIVER,
-            "driver.display", "display.builtin.1.0", BS_CAP_VERSION(1u, 0u, 0u),
-            BS_CAP_PRIO_BUILTIN, BS_FORGE_ABI_VERSION, 0u, &s->pub_svc
+            "driver.display", "display.patron.0.2", BS_CAP_VERSION(0u, 2u, 0u),
+            BS_CAP_PRIO_DROPIN, BS_FORGE_ABI_VERSION, 0u, &s->pub_svc
         };
         (void)svc->register_capability(svc->host_ctx, svc->self_service_id, &cap);
     }
@@ -722,7 +732,7 @@ static int dw_on_event(void *ctx, uint32_t event_kind, const void *body, uint32_
     dw_ctx_t *s = (dw_ctx_t *)ctx;
     if (!s || !body) {
         if (s) {
-            bs_nibbler_fault(s->nibbler, "subsys.display", BS_NIB_LEVEL_WARN, "display_bad_event",
+            bs_nibbler_fault(s->nibbler, "patron.display", BS_NIB_LEVEL_WARN, "display_bad_event",
                              __func__, event_kind, body_len, BS_NIB_FMT_U32, "reason", 2u);
         }
         return BS_FORGE_ERR_INVALID;
@@ -739,7 +749,7 @@ static int dw_on_event(void *ctx, uint32_t event_kind, const void *body, uint32_
         (void)bs_mem_copy(s->mem, &ev, sizeof(ev), body, sizeof(ev));
         dw_on_window_locked(s, &batch, &ev);
     } else if (event_kind == BS_FORGE_EVENT_INPUT || event_kind == BS_FORGE_EVENT_WINDOW) {
-        bs_nibbler_fault(s->nibbler, "subsys.display", BS_NIB_LEVEL_WARN, "display_bad_event",
+        bs_nibbler_fault(s->nibbler, "patron.display", BS_NIB_LEVEL_WARN, "display_bad_event",
                          __func__, event_kind, body_len, BS_NIB_FMT_U32, "reason", 3u);
     }
     bs_lock_unlock(&s->lock);
