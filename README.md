@@ -1,32 +1,35 @@
-# Blacksmith Display & Input Patron (`frumplethrall/Blacksmith.display.patron`)
+# Blacksmith Display & DXGI Patron (`frumplethrall/Blacksmith.display.patron`)
 
-The **Display & Input Patron (`display.patron`)** bridges macOS native displays, monitor geometry, unaccelerated raw mouse capture (`GCMouse`), keyboard events, cursor clip/visibility, and up to 4 hardware gamepads into Windows games running under Blacksmith.
+[![Latest Release](https://img.shields.io/github/v/release/frumplethrall/Blacksmith.display.patron?display_name=tag&label=Release)](https://github.com/frumplethrall/Blacksmith.display.patron/releases/latest)
 
-- **Patron Version:** `0.2.0.1` (Minimum Blacksmith SDK: `0.4.2.0`, `sdk_abi = 1`)
-- **Provides:** `driver.display`
-- **Requires:** None (Blacksmith Forge Runtime only)
-- **Category:** Windowing & Input *(Recommended)*
+**Blacksmith Display & DXGI Patron (`display.patron`)** bridges macOS native displays, monitor geometry, unaccelerated raw mouse capture, keyboard events, cursor clip and visibility, multi-controller gamepad input, and renderer-agnostic DXGI into Windows titles running under [Blacksmith Forge](https://github.com/frumplethrall/Blacksmith.forge).
+
+Built strictly against the [Blacksmith SDK](https://github.com/frumplethrall/Blacksmith.sdk) with zero Apple framework coupling, `display.patron` routes host window and input state through Forge's event pipeline while respecting higher-priority overlay capture so modal overlay interactions never leak into the underlying game.
+
+- **Capabilities Provided:** `driver.display`, `driver.dxgi`, `guest.rpc.dxgi`
+- **Dependencies:** Standalone (requires no other Patron)
+- **License:** [MIT License](LICENSE)
 
 ---
 
-## How `display.patron` Works
+## How It Works
 
 ```mermaid
 flowchart LR
-    MAC["macOS Window Shell (window/)\nNSWindow · Display Modes · GCMouse · 4x GCController"]
-    FG["Blacksmith Forge\nhost.window.v1 + Input/Window/Gamepad Events"]
-    DSP["display.patron (MH_BUNDLE)\ndriver.display · Focus, Cursor & Raw Mouse State"]
-    ING["Shopkeep Ingress\nDisplay Wire Packets (bs_display_cmd_t)"]
-    WINE["Wine Display Driver & Guest Game\n(wineblacksmith.so · WM_INPUT · EnumDisplaySettings)"]
+    Mac["macOS Window Shell\nDisplays · Raw Mouse · Keyboard · Gamepads"]
+    Forge["Blacksmith Forge\nWindow Doorway & Prioritized Event Pipeline"]
+    Dsp["display.patron (MH_BUNDLE)\nDisplay, Focus, Input State & DXGI Host"]
+    Ing["Shopkeep Ingress\nDisplay & Guest DXGI Channels"]
+    Wine["Windows Guest & Wine Driver\nInput · Display Modes · Bundled dxgi.dll"]
 
-    MAC --> FG
-    FG --> DSP
-    DSP --> ING
-    ING --> WINE
+    Mac --> Forge
+    Forge --> Dsp
+    Dsp --> Ing
+    Ing --> Wine
 ```
 
-- **Respects Overlay Priority:** Because `overlay.patron` runs at higher `event_priority` (`BS_FORGE_PRIO_OVERLAY`), clicks or modal menus captured by an overlay cleanly stop before reaching `display.patron` — preventing stray mouse clicks or keyboard shots from leaking into the game.
-- **Zero Apple Framework Coupling:** Uses only Forge's `"host.window.v1"` doorway and pure-C23 `bs_abi_window_types.h` / `bs_abi_display_cmd_wire.h` types.
+- **Prioritized Input Isolation:** Runs below overlay priority in Forge's event pipeline, allowing overlay plugins to consume pointer or keyboard input cleanly before events reach the guest title.
+- **Renderer-Agnostic DXGI:** Ships a bundled DXGI Wine guest bridge for adapter enumeration, display outputs, and swapchain coordination independent of any specific graphics driver Patron.
 
 ---
 
