@@ -11,7 +11,7 @@ include $(subst $(_BS_SP),\$(_BS_SP),$(BLACKSMITH_SDK))/share/blacksmith-sdk.mk
 
 PATRON_NAME     := display
 PATRON_TITLE    := Blacksmith Display & DXGI Patron
-PATRON_VERSION  := 0.2.0.0
+PATRON_VERSION  := 0.2.0.1
 PATRON_PROVIDES := driver.display, driver.dxgi, guest.rpc.dxgi
 PATRON_REQUIRES := 
 
@@ -143,7 +143,7 @@ audit: all
 	  echo "[FAIL] static inline forbidden in pure-C23 headers"; exit 1; \
 	fi
 	@if [ -n "$(WINE_PE_DLLS)" ]; then \
-	  grep -q '^wine_cap_dll = driver\.dxgi : dxgi\.dll' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing wine_cap_dll driver.dxgi"; exit 1; }; \
+	  grep -q '^wine_fallback_cap_dll = driver\.dxgi : dxgi\.dll' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing wine_fallback_cap_dll driver.dxgi"; exit 1; }; \
 	  ro="$$(dirname "$(BS_PE_EC_CC)")/llvm-readobj"; \
 	  for a in arm64ec x64 i386; do \
 	    dll="$(BUNDLE)/Contents/Resources/wine/$$a/dxgi.dll"; \

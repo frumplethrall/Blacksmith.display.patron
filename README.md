@@ -2,7 +2,7 @@
 
 The **Display & Input Patron (`display.patron`)** bridges macOS native displays, monitor geometry, unaccelerated raw mouse capture (`GCMouse`), keyboard events, cursor clip/visibility, and up to 4 hardware gamepads into Windows games running under Blacksmith.
 
-- **Patron Version:** `0.2.0.0` (Minimum Blacksmith SDK: `0.4.1.0`, `sdk_abi = 1`)
+- **Patron Version:** `0.2.0.1` (Minimum Blacksmith SDK: `0.4.2.0`, `sdk_abi = 1`)
 - **Provides:** `driver.display`
 - **Requires:** None (Blacksmith Forge Runtime only)
 - **Category:** Windowing & Input *(Recommended)*
