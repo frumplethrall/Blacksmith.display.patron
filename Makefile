@@ -103,7 +103,7 @@ $(BUNDLE_BIN): $(OBJS) $(ENTRY_OBJ) $(BS_SDK_HOST_LIB_MK) $(WINE_PE_DLLS) wine/d
 	$(BS_CC) $(BS_PATRON_LDFLAGS) -o $(OBJ)/$(PATRON_NAME).bin $(OBJS) $(ENTRY_OBJ) "$(BS_SDK_HOST_LIB)"
 	"$(BS_SDK_PACK)" --name "$(PATRON_NAME)" --bin "$(OBJ)/$(PATRON_NAME).bin" --out "$(BUNDLE)" \
 		--title "$(PATRON_TITLE)" --version "$(PATRON_VERSION)" \
-		--min-sdk "$(BS_SDK_VERSION)" \
+		--min-sdk "$(BS_PATRON_MIN_SDK)" \
 		--provides "$(PATRON_PROVIDES)" --requires "$(PATRON_REQUIRES)" \
 		--test display.test \
 		$(if $(WINE_PE_DLLS),--wine-dir "$(WINE_DIR)" --wine-conf "wine/display_wine.conf")
@@ -118,7 +118,7 @@ audit: all
 	@grep -qE '^provides[[:space:]]*=.*driver\.dxgi' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing driver.dxgi"; exit 1; }
 	@grep -qE '^provides[[:space:]]*=.*guest\.rpc\.dxgi' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] missing guest.rpc.dxgi"; exit 1; }
 	@grep -qx 'version = $(PATRON_VERSION)' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] manifest version != $(PATRON_VERSION)"; exit 1; }
-	@grep -qx 'min_sdk_version = $(BS_SDK_VERSION)' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] manifest min_sdk_version != $(BS_SDK_VERSION)"; exit 1; }
+	@grep -qx 'min_sdk_version = $(BS_PATRON_MIN_SDK)' $(BUNDLE)/Contents/Resources/manifest.conf || { echo "[FAIL] manifest min_sdk_version != $(BS_PATRON_MIN_SDK)"; exit 1; }
 	@[ "$$(plutil -extract BSFullVersion raw $(BUNDLE)/Contents/Info.plist 2>/dev/null)" = "$(PATRON_VERSION)" ] || { echo "[FAIL] Info.plist BSFullVersion != $(PATRON_VERSION)"; exit 1; }
 	@otool -hv $(BUNDLE_BIN) | grep -q 'BUNDLE' || { echo "[FAIL] $(BUNDLE_BIN) is not MH_BUNDLE"; exit 1; }
 	@exp=$$(nm -gU $(BUNDLE_BIN) | awk '{print $$3}' | sort); \
@@ -161,7 +161,7 @@ audit: all
 	  done; \
 	fi
 	@codesign --verify --deep --strict $(BUNDLE) || { echo "[FAIL] codesign verify failed"; exit 1; }
-	@python3 "$(BS_SDK_SOURCE_AUDIT)" --check-source blacksmith-source.json --patron-manifest "$(BUNDLE)/Contents/Resources/manifest.conf"
+	@python3 "$(BS_SDK_SOURCE_AUDIT)" --check-source blacksmith-source.json --patron-manifest "$(BUNDLE)/Contents/Resources/manifest.conf" --version-header "$(BS_SDK_INCDIR)/bs_abi_version.h"
 	@echo "[PASS] $(PATRON_NAME).patron standalone SDK audit clean (MH_BUNDLE + 3-arch dxgi.dll + display.test, 1 export, 0 frameworks, 0 globals, 0 raw libc/CRT relocs, codesign OK)"
 
 test: audit
